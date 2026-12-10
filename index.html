@@ -1,0 +1,172 @@
+<!DOCTYPE html>
+<html lang="th">
+<head>
+<meta charset="UTF-8" />
+<meta name="viewport" content="width=device-width, initial-scale=1.0" />
+<title>Ambulance Detection</title>
+<style>
+* { box-sizing: border-box; font-family: system-ui, -apple-system, sans-serif; }
+body {
+margin: 0; padding: 24px; background: #0f172a; color: #f8fafc;
+display: flex; justify-content: center;
+}
+.container {
+width: 100%; max-width: 720px; background: #1e293b;
+padding: 24px; border-radius: 16px; box-shadow: 0 10px 25px rgba(0,0,0,0.4);
+}
+h1 { margin-top: 0; font-size: 1.5rem; color: #38bdf8; }
+.upload-area {
+border: 2px dashed #475569; border-radius: 12px; padding: 20px;
+text-align: center; margin-bottom: 16px; background: rgba(15, 23, 42, 0.5);
+}
+input[type="file"] {
+padding: 10px 12px; border-radius: 8px; border: 1px solid #334155;
+background: #0f172a; color: #f8fafc; font-size: 0.95rem; max-width: 100%;
+}
+button {
+width: 100%; padding: 12px; border: none; border-radius: 10px;
+background: #2563eb; color: white; font-size: 1rem; font-weight: 600;
+cursor: pointer; transition: background 0.2s;
+}
+button:hover { background: #1d4ed8; }
+button:disabled { background: #475569; cursor: not-allowed; }
+.canvas-wrap {
+margin-top: 20px; text-align: center; overflow-x: auto;
+}
+canvas {
+max-width: 100%; height: auto; border-radius: 10px;
+border: 1px solid #334155; display: none;
+}
+.status { margin-top: 12px; font-size: 0.95rem; color: #94a3b8; text-align: center; }
+</style>
+</head>
+<body>
+<div class="container">
+<h1>🚑 ระบบตรวจจับรถพยาบาล (Ambulance Detection)</h1>
+
+<div class="upload-area">
+<label for="imageInput" style="display:block; margin-bottom:8px;">เลือกรูปภาพรถพยาบาลที่ต้องการตรวจจับ</label>
+<input type="file" id="imageInput" accept="image/*" />
+</div>
+
+<button id="detectBtn">เริ่มตรวจจับภาพ</button>
+<div class="status" id="statusText">เลือกรูปภาพเพื่อเริ่มต้นตรวจจับ</div>
+
+<div class="canvas-wrap">
+<canvas id="resultCanvas"></canvas>
+</div>
+</div>
+
+<script>
+// ==========================================
+// ใส่ค่าของคุณตรง 2 บรรทัดนี้ (ห้ามลบเครื่องหมาย "")
+// ==========================================
+const ROBOFLOW_API_KEY = "55C8pTVCNDFkBEhCWVN7";
+const ROBOFLOW_MODEL_ID = "ambulance-detection-u4ao4/2";
+// ==========================================
+
+const imageInput = document.getElementById("imageInput");
+const detectBtn = document.getElementById("detectBtn");
+const statusText = document.getElementById("statusText");
+const canvas = document.getElementById("resultCanvas");
+const ctx = canvas.getContext("2d");
+
+let loadedImage = null;
+let base64Image = "";
+
+// โหลดรูปภาพมาแสดงตัวอย่างบน Canvas
+imageInput.addEventListener("change", (e) => {
+const file = e.target.files[0];
+if (!file) return;
+
+const reader = new FileReader();
+reader.onload = (event) => {
+base64Image = event.target.result.split(",")[1];
+const img = new Image();
+img.onload = () => {
+loadedImage = img;
+canvas.width = img.width;
+canvas.height = img.height;
+ctx.drawImage(img, 0, 0);
+canvas.style.display = "inline-block";
+statusText.textContent = "โหลดรูปภาพเรียบร้อย กดปุ่ม 'เริ่มตรวจจับภาพ' ได้เลย";
+};
+img.src = event.target.result;
+};
+reader.readAsDataURL(file);
+});
+
+// ส่งรูปไปตรวจจับที่ Roboflow API
+detectBtn.addEventListener("click", async () => {
+if (ROBOFLOW_API_KEY.includes("ใส่_API_KEY") || ROBOFLOW_MODEL_ID.includes("ใส่_MODEL_ID")) {
+statusText.textContent = "⚠️ กรุณาใส่ API Key และ Model ID ในโค้ด index.html ก่อนใช้งาน";
+return;
+}
+if (!base64Image || !loadedImage) {
+statusText.textContent = "⚠️ กรุณาเลือกรูปภาพก่อน";
+return;
+}
+
+detectBtn.disabled = true;
+statusText.textContent = "⏳ กำลังส่งภาพให้โมเดลวิเคราะห์...";
+
+try {
+const url = `https://detect.roboflow.com/${ROBOFLOW_MODEL_ID.trim()}?api_key=${encodeURIComponent(ROBOFLOW_API_KEY.trim())}`;
+const response = await fetch(url, {
+method: "POST",
+headers: { "Content-Type": "application/x-www-form-urlencoded" },
+body: base64Image
+});
+
+if (!response.ok) {
+throw new Error(`HTTP ${response.status}: ตรวจสอบ API Key หรือ Model ID อีกครั้ง`);
+}
+
+const data = await response.json();
+drawPredictions(data.predictions || []);
+} catch (err) {
+statusText.textContent = `❌ เกิดข้อผิดพลาด: ${err.message}`;
+} finally {
+detectBtn.disabled = false;
+}
+});
+
+// วาดกรอบสี่เหลี่ยมและชื่อคลาสทับลงบนรูปภาพ
+function drawPredictions(predictions) {
+ctx.clearRect(0, 0, canvas.width, canvas.height);
+ctx.drawImage(loadedImage, 0, 0);
+
+if (predictions.length === 0) {
+statusText.textContent = "🔍 ไม่พบรถพยาบาลในภาพนี้";
+return;
+}
+
+statusText.textContent = `✅ พบวัตถุทั้งหมด ${predictions.length} รายการ`;
+
+predictions.forEach((pred) => {
+const x = pred.x - pred.width / 2;
+const y = pred.y - pred.height / 2;
+const label = `${pred.class} (${Math.round(pred.confidence * 100)}%)`;
+
+// วาดกรอบ
+ctx.strokeStyle = "#22c55e";
+ctx.lineWidth = Math.max(3, canvas.width * 0.004);
+ctx.strokeRect(x, y, pred.width, pred.height);
+
+// วาดพื้นหลังป้ายชื่อ
+const fontSize = Math.max(16, Math.round(canvas.width * 0.022));
+ctx.font = `bold ${fontSize}px sans-serif`;
+const textWidth = ctx.measureText(label).width;
+const pad = 6;
+
+ctx.fillStyle = "#22c55e";
+ctx.fillRect(x, Math.max(0, y - fontSize - pad * 2), textWidth + pad * 2, fontSize + pad * 2);
+
+// เขียนข้อความ
+ctx.fillStyle = "#000000";
+ctx.fillText(label, x + pad, Math.max(fontSize, y - pad));
+});
+}
+</script>
+</body>
+</html>
