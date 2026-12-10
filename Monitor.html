@@ -1,0 +1,143 @@
+
+<!DOCTYPE html>
+<html lang="th">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>Ambulance Traffic Control</title>
+
+<script src="https://unpkg.com/peerjs@1.5.4/dist/peerjs.min.js"></script>
+
+<style>
+* {
+  box-sizing: border-box;
+}
+
+body {
+  margin: 0;
+  padding: 20px;
+  background: #101827;
+  color: white;
+  font-family: Arial, sans-serif;
+}
+
+header {
+  text-align: center;
+  padding: 15px;
+  border-bottom: 2px solid #26364c;
+}
+
+h1 {
+  color: #ffffff;
+  font-size: 25px;
+}
+
+.status {
+  color: #55d6ff;
+  font-size: 17px;
+  margin: 20px 0;
+}
+
+.camera {
+  background: #000;
+  border: 2px solid #34445c;
+  border-radius: 12px;
+  padding: 10px;
+}
+
+video {
+  width: 100%;
+  display: block;
+  border-radius: 8px;
+  min-height: 220px;
+  object-fit: contain;
+}
+
+.panel {
+  margin-top: 20px;
+  padding: 20px;
+  background: #1b293b;
+  border-radius: 12px;
+}
+
+.id {
+  color: #55d6ff;
+  font-size: 18px;
+  overflow-wrap: anywhere;
+  font-weight: bold;
+}
+</style>
+</head>
+
+<body>
+
+<header>
+  <h1>AMBULANCE</h1>
+  <h2>TRAFFIC CONTROL</h2>
+  <p>Live Camera Monitoring System</p>
+</header>
+
+<div class="panel">
+  <h3>CAMERA CONNECTION</h3>
+  <p>Monitor ID:</p>
+  <div class="id" id="monitorID">
+    Connecting...
+  </div>
+  <p class="status" id="status">
+    Waiting for iPad camera...
+  </p>
+</div>
+
+<div class="camera">
+  <video id="screen" autoplay playsinline></video>
+</div>
+
+<div class="panel">
+  <h3>AI DETECTION</h3>
+  <p id="detection">
+    AI: Not Connected
+  </p>
+  <p>Ambulance Status: Waiting</p>
+</div>
+
+<script>
+const peer = new Peer();
+
+const monitorID =
+  document.getElementById("monitorID");
+
+const status =
+  document.getElementById("status");
+
+const screen =
+  document.getElementById("screen");
+
+peer.on("open", id => {
+  monitorID.textContent = id;
+  status.textContent = "Ready - Waiting for camera";
+});
+
+peer.on("call", call => {
+  call.answer();
+
+  status.textContent = "Receiving camera...";
+
+  call.on("stream", stream => {
+    screen.srcObject = stream;
+    status.textContent = "Camera Connected";
+  });
+
+  call.on("close", () => {
+    screen.srcObject = null;
+    status.textContent = "Camera Disconnected";
+  });
+});
+
+peer.on("error", error => {
+  status.textContent = "Error: " + error.type;
+});
+</script>
+
+</body>
+</html>
+

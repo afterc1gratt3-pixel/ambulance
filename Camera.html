@@ -1,0 +1,165 @@
+
+<!DOCTYPE html>
+<html lang="th">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Ambulance Camera</title>
+
+<script src="https://unpkg.com/peerjs@1.5.4/dist/peerjs.min.js"></script>
+
+<style>
+body {
+  margin: 0;
+  padding: 20px;
+  background: #101827;
+  color: white;
+  font-family: Arial, sans-serif;
+  text-align: center;
+}
+
+h1 {
+  color: #55d6ff;
+}
+
+video {
+  width: 100%;
+  max-width: 600px;
+  background: black;
+  border-radius: 12px;
+}
+
+input, button {
+  width: 90%;
+  max-width: 400px;
+  padding: 14px;
+  margin: 10px;
+  border-radius: 8px;
+  border: none;
+  font-size: 16px;
+}
+
+button {
+  background: #16a36a;
+  color: white;
+  font-weight: bold;
+}
+
+#status {
+  color: #55d6ff;
+  margin: 20px;
+}
+</style>
+</head>
+
+<body>
+
+<h1>AMBULANCE CAMERA</h1>
+<h3>LIVE CAMERA TRANSMISSION</h3>
+
+<p>ใส่ Monitor ID จากหน้าจอ Monitor</p>
+
+<input
+  id="target"
+  placeholder="Enter Monitor ID"
+>
+
+<br>
+
+<button id="start">START CAMERA</button>
+<button id="stop" style="background:#bd3b43">
+STOP CAMERA
+</button>
+
+<p id="status">กำลังเตรียมระบบ...</p>
+
+<video id="preview" autoplay muted playsinline></video>
+
+<script>
+const peer = new Peer();
+
+const status = document.getElementById("status");
+const preview = document.getElementById("preview");
+
+let stream = null;
+let currentCall = null;
+let peerReady = false;
+
+peer.on("open", () => {
+  peerReady = true;
+  status.textContent = "ระบบพร้อม เปิดกล้องได้";
+});
+
+peer.on("error", error => {
+  status.textContent = "Connection error: " + error.type;
+});
+
+document.getElementById("start").onclick = async () => {
+
+  const target = document.getElementById("target").value.trim();
+
+  if (!target) {
+    status.textContent = "กรุณาใส่ Monitor ID";
+    return;
+  }
+
+  if (!peerReady) {
+    status.textContent = "รอระบบเชื่อมต่อ...";
+    return;
+  }
+
+  try {
+    status.textContent = "กำลังเปิดกล้อง...";
+
+    stream = await navigator.mediaDevices.getUserMedia({
+      video: {
+        facingMode: { ideal: "environment" },
+        width: { ideal: 1280 },
+        height: { ideal: 720 }
+      },
+      audio: false
+    });
+
+    preview.srcObject = stream;
+
+    status.textContent = "กำลังส่งภาพ...";
+
+    currentCall = peer.call(target, stream);
+
+    currentCall.on("stream", () => {
+      status.textContent = "เชื่อมต่อสำเร็จ";
+    });
+
+    currentCall.on("close", () => {
+      status.textContent = "การเชื่อมต่อสิ้นสุด";
+    });
+
+    currentCall.on("error", () => {
+      status.textContent = "ส่งภาพไม่สำเร็จ";
+    });
+
+  } catch (error) {
+    status.textContent = "เปิดกล้องไม่ได้: " + error.message;
+  }
+};
+
+document.getElementById("stop").onclick = () => {
+
+  if (currentCall) {
+    currentCall.close();
+    currentCall = null;
+  }
+
+  if (stream) {
+    stream.getTracks().forEach(track => track.stop());
+    stream = null;
+  }
+
+  preview.srcObject = null;
+  status.textContent = "หยุดกล้องแล้ว";
+};
+</script>
+
+</body>
+</html>
+
